@@ -1,0 +1,6 @@
+__pycache__
+akshay/
+hindi-tts-finetuned/
+TTS/
+tts_env/
+*.wav

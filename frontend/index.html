@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Spotify-like Next-Gen TTS</title>
+  <style>
+    :root {
+      --bg: #030712;
+      --card: #111827;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+      --primary: #8b5cf6;
+      --primary-hover: #7c3aed;
+      --border: #374151;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --highlight: rgba(139, 92, 246, 0.15);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 40px 24px;
+    }
+
+    .container {
+      width: min(900px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(10px);
+      transition: transform 0.3s ease;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: 1.8rem;
+      background: linear-gradient(135deg, #a78bfa, #fbcfe8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    p {
+      margin: 0 0 24px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 0.95rem;
+      color: #cbd5e1;
+      font-weight: 500;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 140px;
+      resize: vertical;
+      background: #1f2937;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 1rem;
+      line-height: 1.6;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.2);
+    }
+
+    .row {
+      margin-top: 20px;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    button {
+      border: 0;
+      background: linear-gradient(135deg, var(--primary), var(--primary-hover));
+      color: white;
+      font-weight: 600;
+      font-size: 1rem;
+      border-radius: 10px;
+      padding: 12px 24px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(139, 92, 246, 0.4);
+    }
+
+    button:disabled {
+      background: #4b5563;
+      box-shadow: none;
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .status {
+      font-size: 0.95rem;
+      color: var(--muted);
+      font-weight: 500;
+      transition: color 0.3s ease;
+    }
+
+    .status.ok { color: var(--ok); }
+    .status.warn { color: var(--warn); }
+
+    /* Timeline Styles */
+    .timeline-wrap {
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      padding: 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.8rem;
+      letter-spacing: 0.05em;
+    }
+
+    tr {
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    
+    tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    tr.playing {
+      background: var(--highlight);
+      border-left: 4px solid var(--primary);
+      transform: scale(1.01);
+    }
+
+    .player-visualizer {
+      height: 40px;
+      width: 100%;
+      background: #1f2937;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 16px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .visualizer-bar {
+      height: 10px;
+      width: 4px;
+      background: var(--primary);
+      margin: 0 2px;
+      border-radius: 2px;
+      transition: height 0.1s ease;
+    }
+
+    .audio-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    
+    .waveform {
+      display: none;
+    }
+
+    .playing-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--primary);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--primary);
+      animation: pulse 1s infinite alternate;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.5; }
+      100% { transform: scale(1.2); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <main class="card">
+      <h1>Stream-TTS (Spotify Concept)</h1>
+      <p>Audio fragments will stream to your browser and begin playing immediately upon generation, showcasing ultra-low latency playback.</p>
+
+      <label for="ttsText">Input Text (Hindi)</label>
+      <textarea id="ttsText" placeholder="Type text here..."></textarea>
+
+      <div class="row">
+        <button id="generateBtn">Stream & Play</button>
+        <button id="replayAllBtn" style="background: var(--bg); border: 1px solid var(--primary); color: var(--text); display: none; padding: 10px 16px; border-radius: 8px; font-weight: 500; cursor: pointer;">🔄 Replay All</button>
+        <button id="playPauseBtn" style="background: var(--bg); border: 1px solid var(--border); color: var(--text); display: none; padding: 10px 16px; border-radius: 8px; font-weight: 500; cursor: pointer;">⏸️ Pause</button>
+        <span id="status" class="status">Idle</span>
+      </div>
+      
+      <div class="player-visualizer" id="visualizer" style="display: none;">
+        <!-- Simple fake visualizer bars for aesthetics during playback -->
+      </div>
+      
+      <div class="audio-controls" id="audioControls" style="display: none; align-items: center; gap: 12px; margin-top: 16px; background: rgba(0,0,0,0.2); padding: 14px 20px; border-radius: 12px; border: 1px solid var(--border);">
+        <span id="currentTimeDisplay" style="font-size: 0.85rem; font-family: monospace; color: var(--muted); min-width: 45px; text-align: right;">0:00</span>
+        <input type="range" id="audioSlider" min="0" max="100" value="0" step="0.1" style="flex: 1; height: 6px; border-radius: 3px; cursor: pointer; accent-color: var(--primary); background: #374151;">
+        <span id="durationDisplay" style="font-size: 0.85rem; font-family: monospace; color: var(--muted); min-width: 45px; text-align: left;">0:00</span>
+      </div>
+    </main>
+
+    <div class="card timeline-wrap">
+      <h3>Processing Timeline</h3>
+      <table id="timelineTable">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Chunk Text</th>
+            <th>Gen Time (s)</th>
+            <th>Elapsed Total (s)</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="timelineBody">
+          <!-- Populated dynamically -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const ttsText = document.getElementById('ttsText');
+    const generateBtn = document.getElementById('generateBtn');
+    const replayAllBtn = document.getElementById('replayAllBtn');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const statusEl = document.getElementById('status');
+    const timelineBody = document.getElementById('timelineBody');
+    const visualizer = document.getElementById('visualizer');
+    
+    // Additional Slider Elements
+    const audioSlider = document.getElementById('audioSlider');
+    const currentTimeDisplay = document.getElementById('currentTimeDisplay');
+    const durationDisplay = document.getElementById('durationDisplay');
+    const audioControls = document.getElementById('audioControls');
+
+    // Setup visualizer bars
+    for(let i=0; i<30; i++){
+        let bar = document.createElement('div');
+        bar.className = 'visualizer-bar';
+        visualizer.appendChild(bar);
+    }
+    const bars = document.querySelectorAll('.visualizer-bar');
+    let visualizerInterval;
+
+    function setStatus(message, variant = '') {
+      statusEl.textContent = message;
+      statusEl.className = `status ${variant}`.trim();
+    }
+
+    const audioQueue = [];
+    let allChunks = []; // Store persistent playlist for repalying
+    let isPlaying = false;
+    const audioPlayer = new Audio();
+    // Maintain a map of URLs to tr elements to highlight them
+    const urlToRowMap = {};
+
+    audioPlayer.onended = () => {
+      // Mark current row as done playing if possible
+      const playingRows = document.querySelectorAll('.playing');
+      playingRows.forEach(el => {
+          el.classList.remove('playing');
+          el.querySelector('.status-cell').innerHTML = '✅ Played';
+      });
+      playNextInQueue();
+    };
+
+    playPauseBtn.addEventListener('click', () => {
+        if (audioPlayer.paused) {
+            if (audioPlayer.src) {
+                audioPlayer.play();
+                playPauseBtn.textContent = '⏸️ Pause';
+                isPlaying = true;
+                startVisualizer();
+            } else if (audioQueue.length > 0) {
+                playNextInQueue();
+            }
+        } else {
+            audioPlayer.pause();
+            playPauseBtn.textContent = '▶️ Play';
+            isPlaying = false;
+            stopVisualizer();
+        }
+    });
+
+    replayAllBtn.addEventListener('click', () => {
+        if (allChunks.length === 0) return;
+        
+        audioQueue.length = 0;
+        allChunks.forEach(c => {
+            c.rowEl.classList.remove('playing');
+            c.rowEl.querySelector('.status-cell').innerHTML = '⏱️ Queued';
+            audioQueue.push(c);
+        });
+        
+        playNextInQueue();
+    });
+
+    timelineBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.replay-btn');
+        if (btn) {
+            const tr = btn.closest('tr');
+            const startIndex = allChunks.findIndex(c => c.rowEl === tr);
+            
+            if (startIndex !== -1) {
+                audioQueue.length = 0;
+                // Pipeline all subsequent chunks into the play queue
+                for (let i = startIndex + 1; i < allChunks.length; i++) {
+                    audioQueue.push(allChunks[i]);
+                }
+                
+                // Clear UI for others
+                document.querySelectorAll('.playing').forEach(el => {
+                    el.classList.remove('playing');
+                    if (el.querySelector('.status-cell').innerHTML.includes('Playing')) {
+                        el.querySelector('.status-cell').innerHTML = '✅ Played';
+                    }
+                });
+                
+                audioPlayer.src = btn.getAttribute('data-url');
+                audioPlayer.play().catch(e => console.error(e));
+                
+                playPauseBtn.style.display = 'block';
+                playPauseBtn.textContent = '⏸️ Pause';
+                audioControls.style.display = 'flex';
+
+                tr.classList.add('playing');
+                tr.querySelector('.status-cell').innerHTML = '<span class="playing-indicator"></span> Playing...';
+                
+                startVisualizer();
+                isPlaying = true;
+            }
+        }
+    });
+
+    function queueAudio(url, rowEl) {
+      audioQueue.push({ url, rowEl });
+      if (!isPlaying) {
+        playNextInQueue();
+      }
+    }
+
+    function playNextInQueue() {
+      if (audioQueue.length > 0) {
+        isPlaying = true;
+        const next = audioQueue.shift();
+        audioPlayer.src = next.url;
+        audioPlayer.play().catch(e => console.error(e));
+        
+        playPauseBtn.style.display = 'block';
+        playPauseBtn.textContent = '⏸️ Pause';
+        audioControls.style.display = 'flex';
+
+        next.rowEl.classList.add('playing');
+        next.rowEl.querySelector('.status-cell').innerHTML = '<span class="playing-indicator"></span> Playing...';
+        
+        startVisualizer();
+      } else {
+        isPlaying = false;
+        playPauseBtn.style.display = 'none';
+        audioControls.style.display = 'none';
+        
+        // Reset slider
+        audioSlider.value = 0;
+        currentTimeDisplay.textContent = '0:00';
+        durationDisplay.textContent = '0:00';
+        
+        stopVisualizer();
+      }
+    }
+    
+    // Time slider formatting and tracking logic
+    function formatTime(secs) {
+        if(isNaN(secs) || !isFinite(secs) || secs < 0) return "0:00";
+        const m = Math.floor(secs / 60);
+        const s = Math.floor(secs % 60);
+        return m + ":" + (s < 10 ? '0' + s : s);
+    }
+    
+    audioPlayer.addEventListener('loadedmetadata', () => {
+        if (!isNaN(audioPlayer.duration) && isFinite(audioPlayer.duration)) {
+             durationDisplay.textContent = formatTime(audioPlayer.duration);
+        }
+    });
+
+    audioPlayer.addEventListener('timeupdate', () => {
+        if (!audioPlayer.duration || isNaN(audioPlayer.duration) || !isFinite(audioPlayer.duration)) return;
+        const progress = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+        audioSlider.value = progress || 0;
+        currentTimeDisplay.textContent = formatTime(audioPlayer.currentTime);
+        durationDisplay.textContent = formatTime(audioPlayer.duration);
+    });
+
+    audioSlider.addEventListener('input', () => {
+        if (!audioPlayer.duration || isNaN(audioPlayer.duration)) return;
+        const seekTime = (audioSlider.value / 100) * audioPlayer.duration;
+        audioPlayer.currentTime = seekTime;
+    });
+
+    function startVisualizer() {
+        visualizer.style.display = 'flex';
+        clearInterval(visualizerInterval);
+        visualizerInterval = setInterval(() => {
+            bars.forEach(bar => {
+                const height = Math.random() * 30 + 5;
+                bar.style.height = `${height}px`;
+            });
+        }, 100);
+    }
+
+    function stopVisualizer() {
+        clearInterval(visualizerInterval);
+        bars.forEach(bar => bar.style.height = '4px');
+        visualizer.style.display = 'none';
+        setStatus('Playback completed.', 'ok');
+    }
+
+    generateBtn.addEventListener('click', async () => {
+      const text = ttsText.value.trim();
+
+      if (!text) {
+        setStatus('Please type some text first.', 'warn');
+        return;
+      }
+
+      generateBtn.disabled = true;
+      setStatus('Connecting to Generation Stream...', '');
+      timelineBody.innerHTML = ''; // Clear previous
+      
+      // Stop anything currently playing
+      audioPlayer.pause();
+      audioQueue.length = 0;
+      allChunks.length = 0;
+      replayAllBtn.style.display = 'none';
+      isPlaying = false;
+      stopVisualizer();
+
+      try {
+        const response = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+
+        if (!response.ok) {
+            throw new Error(`Server responded ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+
+        setStatus('Receiving chunks...', '');
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          
+          let parts = buffer.split('\n\n');
+          buffer = parts.pop(); 
+          
+          for (const part of parts) {
+            if (part.includes('event: done')) {
+               setStatus('All chunks generated.', 'ok');
+               if(allChunks.length > 0) replayAllBtn.style.display = 'inline-block';
+               continue;
+            }
+            if (part.includes('event: error')) {
+               setStatus('Error during generation.', 'warn');
+               continue;
+            }
+            
+            const dataMatch = part.match(/data:\s*(.+)/);
+            if (dataMatch) {
+               try {
+                   const data = JSON.parse(dataMatch[1]);
+                   if (data.file_url) {
+                       // Create a row
+                       const tr = document.createElement('tr');
+                       tr.innerHTML = `
+                         <td class="status-cell">⏱️ Queued</td>
+                         <td>${data.chunk_text.substring(0, 40) + (data.chunk_text.length > 40 ? '...' : '')}</td>
+                         <td>${data.processing_time.toFixed(3)}s</td>
+                         <td>${data.total_elapsed_so_far.toFixed(3)}s</td>
+                         <td><button class="replay-btn" data-url="${data.file_url}" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 0.85rem;">▶️ Play</button></td>
+                       `;
+                       timelineBody.appendChild(tr);
+                       
+                       // Keep track globally for replays
+                       const chunkObj = { url: data.file_url, rowEl: tr };
+                       allChunks.push(chunkObj);
+                       
+                       // Add to play queue
+                       queueAudio(data.file_url, tr);
+                   }
+               } catch (err) {
+                   console.error('JSON parse error from SSE', err);
+               }
+            }
+          }
+        }
+      } catch (error) {
+        setStatus(error.message || 'Failed to stream audio.', 'warn');
+      } finally {
+        generateBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
