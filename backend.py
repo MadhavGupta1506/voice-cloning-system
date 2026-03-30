@@ -2,14 +2,12 @@ import os
 import time
 import json
 import asyncio
+import httpx
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-
-# Import our modified function from new.py
-from new import speech_generation, speaker_wav
 
 app = FastAPI()
 
@@ -44,33 +42,41 @@ async def get_audio(filename: str):
 async def generate_tts(request: TTSRequest):
     async def event_generator():
         start_time_total = time.time()
-        # speech_generation is a synchronous generator
-        # It yields (file_name, chunk_text, processing_time)
-        # Note: Since TTS inference is blocking, this logic expects the frontend stream
-        # to push chunks out exactly when inference finishes for each sentence.
         try:
-            for file_name, chunk_text, processing_time in speech_generation(request.text, speaker_wav):
-                current_time = time.time()
-                total_elapsed_so_far = round(current_time - start_time_total, 3)
-                
-                data = {
-                    "file_url": f"/audio/{file_name}",
-                    "chunk_text": chunk_text,
-                    "processing_time": processing_time,
-                    "total_elapsed_so_far": total_elapsed_so_far
-                }
-                
-                print(f"[Terminal Log] Chunk queued: {file_name} | Gen Time: {processing_time}s | Elapsed Overall: {total_elapsed_so_far}s", flush=True)
-
-                # Yield SSE chunk
-                yield f"data: {json.dumps(data)}\n\n"
-                
-                # Brief sleep to yield control
-                await asyncio.sleep(0.01)
-                
-            # Yield completion event
+            # We securely bridge the connection to the external tts_env here via HTTP pipe!
+            async with httpx.AsyncClient(timeout=None) as client:
+                async with client.stream(
+                    'POST', 
+                    'http://127.0.0.1:8001/generate', 
+                    json={"text": request.text}
+                ) as response:
+                    async for line in response.aiter_lines():
+                        if line:
+                            data_obj = json.loads(line)
+                            file_name = data_obj["file_name"]
+                            chunk_text = data_obj["chunk_text"]
+                            processing_time = data_obj["processing_time"]
+                            
+                            current_time = time.time()
+                            total_elapsed_so_far = round(current_time - start_time_total, 3)
+                            
+                            sse_data = {
+                                "file_url": f"/audio/{file_name}",
+                                "chunk_text": chunk_text,
+                                "processing_time": processing_time,
+                                "total_elapsed_so_far": total_elapsed_so_far
+                            }
+                            
+                            # Print confirmation locally on proxy server terminal
+                            print(f"[API] Bridged chunk {file_name} successfully out to browser", flush=True)
+                            
+                            # Yield SSE chunk onward to frontend
+                            yield f"data: {json.dumps(sse_data)}\n\n"
+                            
+            # Trigger completely finish
             yield f"event: done\ndata: {json.dumps({'status': 'completed'})}\n\n"
         except Exception as e:
+            print(f"Error bridging to TTS Server: {e}")
             yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

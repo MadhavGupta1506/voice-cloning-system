@@ -234,8 +234,10 @@
       <label for="ttsText">Input Text (Hindi)</label>
       <textarea id="ttsText" placeholder="Type text here..."></textarea>
 
-      <div class="row">
+      <div class="row" style="flex-wrap: wrap;">
         <button id="generateBtn">Stream & Play</button>
+        <button id="regenerateBtn" style="display: none; background: linear-gradient(135deg, var(--warn), #d97706); color: white; border: 0; padding: 12px 24px; border-radius: 10px; font-weight: 600; cursor: pointer;">🔄 Regenerate with new text</button>
+        <button id="stopBtn" style="display: none; background: #ef4444; color: white; border: 0; padding: 12px 24px; border-radius: 10px; font-weight: 600; cursor: pointer;">⏹️ Stop</button>
         <button id="replayAllBtn" style="background: var(--bg); border: 1px solid var(--primary); color: var(--text); display: none; padding: 10px 16px; border-radius: 8px; font-weight: 500; cursor: pointer;">🔄 Replay All</button>
         <button id="playPauseBtn" style="background: var(--bg); border: 1px solid var(--border); color: var(--text); display: none; padding: 10px 16px; border-radius: 8px; font-weight: 500; cursor: pointer;">⏸️ Pause</button>
         <span id="status" class="status">Idle</span>
@@ -274,9 +276,13 @@
   <script>
     const ttsText = document.getElementById('ttsText');
     const generateBtn = document.getElementById('generateBtn');
+    const regenerateBtn = document.getElementById('regenerateBtn');
+    const stopBtn = document.getElementById('stopBtn');
     const replayAllBtn = document.getElementById('replayAllBtn');
     const playPauseBtn = document.getElementById('playPauseBtn');
     const statusEl = document.getElementById('status');
+    
+    let abortController = null;
     const timelineBody = document.getElementById('timelineBody');
     const visualizer = document.getElementById('visualizer');
     
@@ -333,6 +339,27 @@
             isPlaying = false;
             stopVisualizer();
         }
+    });
+
+    stopBtn.addEventListener('click', () => {
+        if (abortController) {
+            abortController.abort();
+            abortController = null;
+        }
+        audioPlayer.pause();
+        audioQueue.length = 0;
+        isPlaying = false;
+        playPauseBtn.style.display = 'none';
+        stopBtn.style.display = 'none';
+        stopVisualizer();
+        setStatus('Stopped by user.', 'warn');
+        generateBtn.disabled = false;
+        regenerateBtn.disabled = false;
+        
+        // Reset slider
+        audioSlider.value = 0;
+        currentTimeDisplay.textContent = '0:00';
+        durationDisplay.textContent = '0:00';
     });
 
     replayAllBtn.addEventListener('click', () => {
@@ -467,7 +494,7 @@
         setStatus('Playback completed.', 'ok');
     }
 
-    generateBtn.addEventListener('click', async () => {
+    async function startGeneration() {
       const text = ttsText.value.trim();
 
       if (!text) {
@@ -476,6 +503,11 @@
       }
 
       generateBtn.disabled = true;
+      regenerateBtn.disabled = true;
+      generateBtn.style.display = 'none';
+      regenerateBtn.style.display = 'inline-block';
+      stopBtn.style.display = 'inline-block';
+      
       setStatus('Connecting to Generation Stream...', '');
       timelineBody.innerHTML = ''; // Clear previous
       
@@ -487,11 +519,14 @@
       isPlaying = false;
       stopVisualizer();
 
+      abortController = new AbortController();
+
       try {
         const response = await fetch('/api/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text })
+          body: JSON.stringify({ text }),
+          signal: abortController.signal
         });
 
         if (!response.ok) {
@@ -516,10 +551,12 @@
             if (part.includes('event: done')) {
                setStatus('All chunks generated.', 'ok');
                if(allChunks.length > 0) replayAllBtn.style.display = 'inline-block';
+               stopBtn.style.display = 'none';
                continue;
             }
             if (part.includes('event: error')) {
                setStatus('Error during generation.', 'warn');
+               stopBtn.style.display = 'none';
                continue;
             }
             
@@ -553,11 +590,21 @@
           }
         }
       } catch (error) {
-        setStatus(error.message || 'Failed to stream audio.', 'warn');
+        if (error.name === 'AbortError') {
+            console.log('Fetch aborted');
+        } else {
+            setStatus(error.message || 'Failed to stream audio.', 'warn');
+            stopBtn.style.display = 'none';
+        }
       } finally {
         generateBtn.disabled = false;
+        regenerateBtn.disabled = false;
+        abortController = null;
       }
-    });
+    }
+
+    generateBtn.addEventListener('click', startGeneration);
+    regenerateBtn.addEventListener('click', startGeneration);
   </script>
 </body>
 </html>

@@ -4,3 +4,4 @@ hindi-tts-finetuned/
 TTS/
 tts_env/
 *.wav
+fastapi_env/
